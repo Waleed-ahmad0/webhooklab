@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.replayRequest = void 0;
 const prisma_1 = require("../lib/prisma");
 const ipcheck_1 = require("../lib/ipcheck");
+const undici_1 = require("undici");
 const authorizations_1 = require("../lib/authorizations");
 const replayRequest = async (req, res) => {
     try {
@@ -37,52 +38,65 @@ const replayRequest = async (req, res) => {
                 bodyToSend = storedRequest.body ? JSON.stringify(storedRequest.body) : undefined;
             }
         }
+        let agent;
         try {
-            await (0, ipcheck_1.assertSafeReplayTarget)(finalUrl);
+            agent = (0, ipcheck_1.createSafeReplayAgent)(finalUrl);
         }
-        catch (err) {
-            return res.status(400).json({ error: err.message });
+        catch (error) {
+            return res.status(400).json({
+                error: error.message,
+            });
         }
-        const start = Date.now();
-        const replayResponse = await fetch(finalUrl, {
-            redirect: 'manual',
-            method: methodToUse,
-            headers: headersToReplay,
-            body: bodyToSend,
-            signal: AbortSignal.timeout(10000),
-        });
-        const duration = Date.now() - start;
-        const responseHeaders = {};
-        replayResponse.headers.forEach((v, k) => {
-            responseHeaders[k] = v;
-        });
-        let responseText = null;
         try {
-            responseText = await replayResponse.text();
-        }
-        catch (e) {
-            responseText = null;
-        }
-        let parsedBody = null;
-        if (responseText) {
+            const start = Date.now();
+            const replayResponse = await (0, undici_1.fetch)(finalUrl, {
+                dispatcher: agent,
+                redirect: "manual",
+                method: methodToUse,
+                headers: headersToReplay,
+                body: bodyToSend,
+                signal: AbortSignal.timeout(10000),
+            });
+            const duration = Date.now() - start;
+            // Reject redirects without following them
+            if (replayResponse.status >= 300 && replayResponse.status < 400) {
+                await replayResponse.body?.cancel();
+                return res.status(400).json({
+                    error: "Target attempted a redirect — not followed for safety"
+                });
+            }
+            const responseHeaders = {};
+            replayResponse.headers.forEach((v, k) => {
+                responseHeaders[k] = v;
+            });
+            let responseText = null;
             try {
-                parsedBody = JSON.parse(responseText);
+                responseText = await replayResponse.text();
             }
-            catch (e) {
-                parsedBody = responseText;
+            catch (error) {
+                throw error;
             }
+            let parsedBody = null;
+            if (responseText) {
+                try {
+                    parsedBody = JSON.parse(responseText);
+                }
+                catch {
+                    parsedBody = responseText;
+                }
+            }
+            return res.status(200).json({
+                replayed: true,
+                status: replayResponse.status,
+                statusText: replayResponse.statusText || "",
+                duration,
+                responseHeaders,
+                responseBody: parsedBody,
+            });
         }
-        if (replayResponse.status >= 300 && replayResponse.status < 400) {
-            return res.status(400).json({ error: "Target attempted a redirect — not followed for safety" });
+        finally {
+            await agent.close();
         }
-        return res.status(200).json({
-            replayed: true,
-            status: replayResponse.status,
-            statusText: replayResponse.statusText || '',
-            duration,
-            responseHeaders,
-            responseBody: parsedBody,
-        });
     }
     catch (error) {
         console.error(error);

@@ -10,10 +10,10 @@ async function webhookDelete(owner, repoName, githubhookId, githubAccessToken) {
         method: "DELETE",
         headers: { Authorization: `Bearer ${githubAccessToken}` },
     });
-    if (ghRes.ok) {
-        return { message: "true" };
+    if (ghRes.ok || ghRes.status === 404 || ghRes.status === 204) {
+        return { message: true };
     }
-    return { message: "false" };
+    return { message: false };
 }
 const updateendpoint = async (req, res) => {
     try {
@@ -23,7 +23,6 @@ const updateendpoint = async (req, res) => {
         });
         const userId = req.userId;
         const { events, endpointId, repo, endpointName } = req.body;
-        console.log("updating endpoint", endpointId, endpointName);
         const getendpoint = await (0, authorizations_1.checkEndpointOwnership)(endpointId, userId);
         if ("error" in getendpoint)
             return res.status(getendpoint.status).json({ error: getendpoint.error });
@@ -31,7 +30,6 @@ const updateendpoint = async (req, res) => {
             return res.status(404).json({ error: 'Endpoint not found' });
         const endpoint = getendpoint.endpoint;
         if (endpointName) {
-            console.log("updating name");
             const updateName = await prisma_1.prisma.endpoint.update({
                 where: {
                     id: endpoint.id
@@ -90,12 +88,32 @@ async function deleteenpoint(req, res) {
         if (!('endpoint' in checkowner))
             return res.status(404).json({ error: 'Endpoint not found' });
         const endpoint = checkowner.endpoint;
+        if (message !== "delete" && message !== "disconnect") {
+            return res.status(400).json({
+                error: "Invalid operation"
+            });
+        }
+        if (typeof endpointId !== "string" || !endpointId) {
+            return res.status(400).json({
+                error: "Invalid endpoint ID"
+            });
+        }
+        if (endpoint.githubhookId != null && !token?.githubAccessToken) {
+            return res.status(403).json({
+                error: "GitHub authentication required to delete this endpoint"
+            });
+        }
         let owner, repoName;
         if (endpoint.githubRepo && typeof endpoint.githubRepo === "string") {
             [owner, repoName] = endpoint.githubRepo.split("/");
         }
+        if (endpoint.githubhookId != null && (!owner || !repoName)) {
+            return res.status(400).json({
+                error: "Invalid GitHub repository configuration"
+            });
+        }
         if (owner && repoName && endpoint.githubhookId && token?.githubAccessToken && message === 'disconnect') {
-            const response = await webhookDelete(owner, repoName, endpoint.githubhookId, token?.githubAccessToken);
+            const response = await webhookDelete(owner, repoName, endpoint.githubhookId, token?.githubAccessToken); //
             if (response.message) {
                 await prisma_1.prisma.endpoint.update({ where: { id: endpoint.id }, data: { githubhookId: null } });
                 return res.status(200).json({ message: "successfully disconnected " });
@@ -111,10 +129,10 @@ async function deleteenpoint(req, res) {
                 if (!deleteendpoint) {
                     return res.status(500).json({ error: "failed to delete endpoint" });
                 }
-                return res.status(200).json({ error: "endpoint deleted" });
+                return res.status(200).json({ message: "endpoint deleted" });
             }
             else {
-                return res.status(400).json({ error: "failed to disconnect" });
+                return res.status(400).json({ error: "failed to delete" });
             }
         }
         else {
@@ -123,6 +141,6 @@ async function deleteenpoint(req, res) {
         }
     }
     catch (error) {
-        return res.status(500).json({ error: "internal server error" });
+        return res.status(500).json({ errors: "internal server error" });
     }
 }

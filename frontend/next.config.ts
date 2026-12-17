@@ -17,7 +17,11 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
-    const backendUrl = process.env.BACKEND_URL 
+    const backendUrl = (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL)?.replace(/\/+$/, "");
+    if (!backendUrl) {
+      throw new Error("Set BACKEND_URL or NEXT_PUBLIC_API_URL to the backend URL before building the frontend.");
+    }
+
     return [
       {
         source: "/auth/:path*",

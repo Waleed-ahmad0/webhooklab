@@ -11,8 +11,13 @@ const google_1 = __importDefault(require("@auth/express/providers/google"));
 const discord_1 = __importDefault(require("@auth/express/providers/discord"));
 const github_1 = __importDefault(require("@auth/express/providers/github"));
 const FRONTEND_URL = process.env.FRONTEND_URL;
+const AUTH_SECRET = process.env.AUTH_SECRET;
+if (!AUTH_SECRET) {
+    throw new Error("AUTH_SECRET must be set before starting the backend.");
+}
 exports.authConfig = {
     trustHost: true,
+    secret: AUTH_SECRET,
     providers: [
         (0, google_1.default)({
             redirectProxyUrl: `${FRONTEND_URL}/auth`,
@@ -202,18 +207,6 @@ exports.authConfig = {
             }
             if (account?.provider === "github" && account.access_token) {
                 token.githubAccessToken = account.access_token;
-            }
-            if (trigger === "update" && session?.user) {
-                const { id, firstName, lastName, profileImage, authMethods, ...rest } = session.user;
-                token = {
-                    ...token,
-                    ...rest,
-                    id: id || token.id,
-                    firstName: firstName || token.firstName,
-                    lastName: lastName || token.lastName,
-                    profileImage: profileImage || token.profileImage,
-                    authMethods: authMethods || token.authMethods,
-                };
             }
             return token;
         },

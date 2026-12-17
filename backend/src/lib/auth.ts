@@ -10,10 +10,16 @@ import Github from '@auth/express/providers/github'
 
 
 const FRONTEND_URL = process.env.FRONTEND_URL!
+const AUTH_SECRET = process.env.AUTH_SECRET
+
+if (!AUTH_SECRET) {
+  throw new Error("AUTH_SECRET must be set before starting the backend.")
+}
 
 export const authConfig = {
 
   trustHost: true,
+  secret: AUTH_SECRET,
 
   providers: [
     Google({

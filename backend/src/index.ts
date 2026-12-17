@@ -1,6 +1,6 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 import { createUser } from "./controllers/registerRoute";
 import { getAllWorkspaceEndpoints, getEndpointRequests, webhookendpoint } from "./controllers/endpointRoute";
 import { getworkspace, workspaceFunc, updateWorkspaceFunc, deleteWorkspaceFunc } from "./controllers/workspaceRoute";
@@ -15,7 +15,6 @@ import { deleteuser, getuserdata } from "./controllers/userController";
 import { listGithubRepos } from "./controllers/githubconnect";
 import { deleteenpoint, updateendpoint } from "./controllers/updateendpointsRoute";
 import { getdeliveries } from "./controllers/deliveriesRoute"
-dotenv.config();
 
 const app = express();
 app.use(cookieParser());
